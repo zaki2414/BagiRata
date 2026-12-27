@@ -69,7 +69,7 @@ Kalau jumlah semua item tidak cocok dengan total di struk (selisih Rp1.000 atau 
 
 ## Menjalankan di komputer sendiri
 
-Yang dibutuhkan: Node.js 22.12 atau lebih baru, Docker, dan [Google OAuth Client ID](https://console.cloud.google.com/apis/credentials) bertipe *Web application* dengan `http://localhost:5173` sebagai *Authorized JavaScript origin*.
+Yang dibutuhkan: Node.js 22.12 atau lebih baru, Docker, dan [Google OAuth Client ID](https://console.cloud.google.com/apis/credentials) bertipe *Web application* dengan `http://localhost:5173` sebagai *Authorized redirect URI*.
 
 **1. Database**
 

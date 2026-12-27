@@ -3,6 +3,7 @@ import { Check, LogOut, Wallet } from "lucide-react";
 import { useSplitStore } from "./store/splitStore";
 import { useAuthStore } from "./store/authStore";
 import { BTN_ICON } from "./lib/buttonStyles";
+import { cameBackFromGoogle } from "./lib/googleLogin";
 import StartStep from "./pages/StartStep";
 import ItemsStep from "./pages/ItemsStep";
 import AllocateStep from "./pages/AllocateStep";
@@ -127,7 +128,7 @@ function UserBadge({ onLogout }) {
 }
 
 function App() {
-  const [screen, setScreen] = useState("landing");
+  const [screen, setScreen] = useState(cameBackFromGoogle ? "wizard" : "landing");
   const title = useSplitStore((s) => s.title);
   const resetSplit = useSplitStore((s) => s.reset);
   const isAuthenticated = useAuthStore((s) => !!s.token);

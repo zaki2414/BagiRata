@@ -12,8 +12,8 @@ function toPublicUser(user) {
   return { id: user.id, name: user.name, email: user.email, avatarUrl: user.avatarUrl };
 }
 
-// POST /api/auth/google - exchange a Google ID token (from the frontend Sign in with
-// Google button) for our own app session token. Verifying the token server-side (rather
+// POST /api/auth/google - exchange a Google ID token (from the frontend's Google
+// sign-in redirect) for our own app session token. Verifying the token server-side (rather
 // than trusting whatever the client sends) is what actually proves the user's identity.
 authRouter.post("/google", async (req, res) => {
   const { credential } = req.body;
