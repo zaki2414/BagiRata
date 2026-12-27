@@ -4,7 +4,6 @@ import "dotenv/config";
 // crashes the process). This patches Express to catch and forward them properly,
 // so the error handler below actually gets a chance to respond.
 import "express-async-errors";
-import path from "node:path";
 import express from "express";
 import cors from "cors";
 import { authRouter } from "./routes/auth.js";
@@ -20,7 +19,6 @@ const PORT = process.env.PORT || 3000;
 
 app.use(cors());
 app.use(express.json({ limit: "10mb" })); // allow base64 receipt images later
-app.use("/uploads", express.static(path.join(import.meta.dirname, "..", "uploads")));
 
 app.get("/health", (req, res) => {
   res.json({ status: "ok" });

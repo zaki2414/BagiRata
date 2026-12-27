@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Camera, FileText, Image, X } from "lucide-react";
 import { api } from "../lib/api";
 import { BTN_PRIMARY, BTN_SECONDARY } from "../lib/buttonStyles";
+import { shrinkForUpload } from "../lib/shrinkImage";
 import ImageCropper from "./ImageCropper";
 
 const LABEL = "flex items-center gap-1.5 text-sm font-bold text-olive-dark";
@@ -51,9 +52,9 @@ export default function PhotoUpload({
   };
 
   const uploadImage = useMutation({
-    mutationFn: (files) => {
+    mutationFn: async (files) => {
       const formData = new FormData();
-      for (const file of files) formData.append("images", file);
+      for (const file of await shrinkForUpload(files)) formData.append("images", file);
       return api
         .post(`/api/receipts/${receiptId}/image`, formData, {
           headers: { "Content-Type": "multipart/form-data" },

@@ -1,8 +1,5 @@
 import { Router } from "express";
 import multer from "multer";
-import sharp from "sharp";
-import path from "node:path";
-import { randomUUID } from "node:crypto";
 import { prisma } from "../lib/prisma.js";
 import { detectReceiptText } from "../lib/paddleOcr.js";
 import { isAiTextParsingConfigured, parseReceiptPhotoWithAI } from "../lib/aiTextParser.js";
@@ -10,14 +7,11 @@ import { parseReceiptText } from "../lib/receiptParser.js";
 
 export const receiptImageRouter = Router({ mergeParams: true });
 
-const UPLOAD_DIR = path.join(import.meta.dirname, "..", "..", "uploads");
-const MAX_WIDTH = 1200;
-const JPEG_QUALITY = 70;
 const MAX_IMAGES = 5; // e.g. a long receipt split across a couple of photos
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 20 * 1024 * 1024 }, // 20MB per file, before compression
+  limits: { fileSize: 20 * 1024 * 1024 }, // 20MB per file
 });
 
 const handleUpload = (req, res, next) => {
@@ -45,7 +39,9 @@ async function extractItems(text, nameText) {
   return parseReceiptText(text);
 }
 
-// POST /api/receipts/:receiptId/image - upload + compress one or more receipt photos.
+// POST /api/receipts/:receiptId/image - read the items off one or more receipt photos.
+// The photos are only held in memory for OCR and never stored: nothing in the app shows
+// them again, and serverless hosts like Vercel have no writable disk to keep them on.
 // OCR text from all photos is concatenated before parsing, so items split across
 // multiple shots of the same receipt are extracted together.
 receiptImageRouter.post("/", handleUpload, async (req, res) => {
@@ -59,35 +55,6 @@ receiptImageRouter.post("/", handleUpload, async (req, res) => {
     return res.status(404).json({ error: "Receipt not found" });
   }
 
-  const savedImages = [];
-  let originalSize = 0;
-  let compressedSize = 0;
-
-  for (const file of files) {
-    const filename = `${req.params.receiptId}-${randomUUID()}.jpg`;
-
-    const compressed = await sharp(file.buffer)
-      .rotate() // respect EXIF orientation before stripping metadata
-      .resize({ width: MAX_WIDTH, withoutEnlargement: true })
-      .jpeg({ quality: JPEG_QUALITY })
-      .toFile(path.join(UPLOAD_DIR, filename));
-
-    savedImages.push(`/uploads/${filename}`);
-    originalSize += file.size;
-    compressedSize += compressed.size;
-  }
-
-  await prisma.$transaction([
-    prisma.receiptImage.createMany({
-      data: savedImages.map((url) => ({ receiptId: req.params.receiptId, url })),
-    }),
-    prisma.receipt.update({
-      where: { id: req.params.receiptId },
-      data: { receiptImageUrl: savedImages[0] },
-    }),
-  ]);
-
-  // OCR runs locally on the original (pre-compression) buffers for best text quality.
   // Text from every photo is concatenated before parsing, so a receipt split across
   // multiple shots still produces one merged item list.
   // Falls back to manual entry (empty extracted_items) if it errors, per spec:
@@ -113,11 +80,6 @@ receiptImageRouter.post("/", handleUpload, async (req, res) => {
   }
 
   res.status(201).json({
-    receiptImageUrls: savedImages,
-    imageCount: savedImages.length,
-    originalSize,
-    compressedSize,
-    ocr_configured: true,
     ocr_error: ocrError,
     extracted_items: extractedItems,
     extracted_tax_amount: extractedTaxAmount,
