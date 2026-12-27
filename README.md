@@ -1,4 +1,4 @@
-# Split Bill
+# BagiRata
 
 Web app untuk membagi pengeluaran grup: scan struk (OCR), alokasi item per-item ("siapa aja yang makan ini?"), dan kalkulasi settlement otomatis.
 
@@ -20,7 +20,7 @@ frontend/   React + Vite + Tailwind + React Query + Zustand
 ### Backend
 ```bash
 cd backend
-cp .env.example .env   # isi DATABASE_URL
+cp .env.example .env   # isi DATABASE_URL, OPENROUTER_API_KEY (opsional, untuk AI)
 npm install
 npx prisma migrate dev # buat tabel dari prisma/schema.prisma
 npm run dev             # http://localhost:3001
@@ -36,6 +36,10 @@ npm run dev              # http://localhost:5173
 
 ## Status
 
-Skeleton awal: struktur project, schema database (Prisma, sesuai spec), Express API dasar (health check + CRUD receipt minimal), React app dasar yang terhubung ke backend.
-
-Belum diimplementasi: OCR (Google Vision), item-first allocation form, settlement calculation, history/balance tracking. Lihat spec untuk urutan phase.
+✅ Fitur utama:
+- **OCR & Receipt**: Scan struk dengan PaddleOCR (local, no API key), lalu AI gratis via OpenRouter menyusun teksnya menjadi item (otomatis pakai parser regex kalau AI gagal), edit item, reupload foto
+- **Item Allocation**: Alokasi per-item dengan quantity steppers per person, toggle shared/individual
+- **Settlement**: Hitung settlement otomatis, with rounding tolerance
+- **History**: Lihat past bills dengan pagination dan split view
+- **Auth**: Google OAuth login, data scope per user
+- **Design**: Cash App/Duolingo-style UI dengan olive palette, landing page, wizard dengan back-nav

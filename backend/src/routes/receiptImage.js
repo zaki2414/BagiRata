@@ -4,7 +4,8 @@ import sharp from "sharp";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { prisma } from "../lib/prisma.js";
-import { detectReceiptText, isOcrConfigured } from "../lib/tesseractOcr.js";
+import { detectReceiptText } from "../lib/paddleOcr.js";
+import { isAiTextParsingConfigured, parseReceiptPhotoWithAI } from "../lib/aiTextParser.js";
 import { parseReceiptText } from "../lib/receiptParser.js";
 
 export const receiptImageRouter = Router({ mergeParams: true });
@@ -28,6 +29,21 @@ const handleUpload = (req, res, next) => {
     next();
   });
 };
+
+// The AI reads messy OCR text far better than the regex parser, but it's a free external
+// service that can be throttled or down - so the regex parser stays as the fallback and
+// a photo upload never fails because of the AI.
+async function extractItems(text, nameText) {
+  if (text && isAiTextParsingConfigured()) {
+    try {
+      const parsed = await parseReceiptPhotoWithAI({ text, nameText });
+      if (parsed.items.length > 0) return parsed;
+    } catch (err) {
+      console.warn(`AI receipt parsing failed, using the regex parser: ${err.message}`);
+    }
+  }
+  return parseReceiptText(text);
+}
 
 // POST /api/receipts/:receiptId/image - upload + compress one or more receipt photos.
 // OCR text from all photos is concatenated before parsing, so items split across
@@ -71,30 +87,29 @@ receiptImageRouter.post("/", handleUpload, async (req, res) => {
     }),
   ]);
 
-  // OCR runs locally via Tesseract.js on the original (pre-compression) buffers for best
-  // text quality. Text from every photo is concatenated before parsing, so a receipt split
-  // across multiple shots still produces one merged item list.
+  // OCR runs locally on the original (pre-compression) buffers for best text quality.
+  // Text from every photo is concatenated before parsing, so a receipt split across
+  // multiple shots still produces one merged item list.
   // Falls back to manual entry (empty extracted_items) if it errors, per spec:
   // "Fallback: Manual entry if OCR fails".
   let extractedItems = [];
   let extractedTaxAmount = 0;
   let ocrError = null;
-  if (isOcrConfigured()) {
-    try {
-      const texts = await Promise.all(files.map((file) => detectReceiptText(file.buffer)));
-      const combinedText = texts.filter(Boolean).join("\n");
-      const parsed = parseReceiptText(combinedText);
-      extractedItems = parsed.items;
-      extractedTaxAmount = parsed.taxAmount;
-      if (extractedTaxAmount > 0) {
-        await prisma.receipt.update({
-          where: { id: req.params.receiptId },
-          data: { taxAmount: extractedTaxAmount },
-        });
-      }
-    } catch (err) {
-      ocrError = err.message;
+  try {
+    const readings = [];
+    for (const file of files) readings.push(await detectReceiptText(file.buffer));
+    const joinReadings = (key) => readings.map((r) => r[key]).filter(Boolean).join("\n");
+    const parsed = await extractItems(joinReadings("text"), joinReadings("nameText"));
+    extractedItems = parsed.items;
+    extractedTaxAmount = parsed.taxAmount;
+    if (extractedTaxAmount > 0) {
+      await prisma.receipt.update({
+        where: { id: req.params.receiptId },
+        data: { taxAmount: extractedTaxAmount },
+      });
     }
+  } catch (err) {
+    ocrError = err.message;
   }
 
   res.status(201).json({
@@ -102,7 +117,7 @@ receiptImageRouter.post("/", handleUpload, async (req, res) => {
     imageCount: savedImages.length,
     originalSize,
     compressedSize,
-    ocr_configured: isOcrConfigured(),
+    ocr_configured: true,
     ocr_error: ocrError,
     extracted_items: extractedItems,
     extracted_tax_amount: extractedTaxAmount,

@@ -138,8 +138,14 @@ export default function ItemsStep() {
       totalPrice: Number(unitPrice) * Number(quantity),
       itemType,
     };
-    if (editingItemId) updateItem.mutate(payload);
-    else addItem.mutate(payload);
+    if (editingItemId) {
+      updateItem.mutate(payload);
+    } else {
+      // Without an explicit orderIndex every item lands on the same null value,
+      // so the list falls back to whatever order the DB happens to return them in
+      // instead of the order they were actually added - append this one to the end.
+      addItem.mutate({ ...payload, orderIndex: items.length });
+    }
   };
 
   const items = itemsQuery.data || [];

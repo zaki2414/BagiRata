@@ -2,6 +2,7 @@ import { Router } from "express";
 import { prisma } from "../lib/prisma.js";
 import { calculateSettlements } from "../lib/settlement.js";
 import { formatSettlementReport } from "../lib/report.js";
+import { isAiTextParsingConfigured, parseReceiptTextWithAI } from "../lib/aiTextParser.js";
 
 export const receiptsRouter = Router();
 
@@ -104,6 +105,34 @@ receiptsRouter.get("/:id", async (req, res) => {
   }
 
   res.json(receipt);
+});
+
+// POST /api/receipts/:id/parse-text - alternative to photo OCR: turn raw pasted text
+// (a chat recap, a digital receipt, OCR text copied from elsewhere) into a structured
+// item list via an LLM. Doesn't create the items itself - just returns what it found,
+// same as the photo upload endpoint's extracted_items, so the frontend can show them
+// for review before actually saving anything.
+receiptsRouter.post("/:id/parse-text", async (req, res) => {
+  const owned = await prisma.receipt.findFirst({ where: { id: req.params.id, userId: req.userId } });
+  if (!owned) {
+    return res.status(404).json({ error: "Receipt not found" });
+  }
+
+  const { text } = req.body;
+  if (!text || !text.trim()) {
+    return res.status(400).json({ error: "text is required" });
+  }
+
+  if (!isAiTextParsingConfigured()) {
+    return res.status(503).json({ error: "AI text parsing is not configured (missing OPENROUTER_API_KEY)" });
+  }
+
+  try {
+    const { items, taxAmount } = await parseReceiptTextWithAI(text);
+    res.json({ extracted_items: items, extracted_tax_amount: taxAmount });
+  } catch (err) {
+    res.status(502).json({ error: `AI text parsing failed: ${err.message}` });
+  }
 });
 
 // GET /api/receipts/:id/allocation-form - items + people for the item-first allocation UI.
