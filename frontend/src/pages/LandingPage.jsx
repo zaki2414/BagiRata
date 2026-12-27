@@ -1,7 +1,7 @@
 import Navbar from "../components/Navbar";
 import Hero from "../components/Hero";
 import HowItWorks from "../components/HowItWorks";
-import WhySplitBill from "../components/WhySplitBill";
+import WhyBagiRata from "../components/WhyBagiRata";
 import CtaBanner from "../components/CtaBanner";
 import Footer from "../components/Footer";
 
@@ -11,7 +11,7 @@ export default function LandingPage({ onStart }) {
       <Navbar onStart={onStart} />
       <Hero onStart={onStart} />
       <HowItWorks />
-      <WhySplitBill />
+      <WhyBagiRata />
       <CtaBanner onStart={onStart} />
       <Footer />
     </div>

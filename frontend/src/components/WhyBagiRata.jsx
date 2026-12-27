@@ -24,7 +24,7 @@ const FEATURES = [
   },
 ];
 
-export default function WhySplitBill() {
+export default function WhyBagiRata() {
   return (
     <section className="relative overflow-hidden bg-white py-20">
       <JigsawBackground opacity={0.06} />
