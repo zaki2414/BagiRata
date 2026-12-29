@@ -68,7 +68,7 @@ const NAME_QTY_PRICE_LINE = new RegExp(`^(.+?)\\s+(\\d{1,2})\\s+${RP_PREFIX}${PR
 // "<qty>x <name>" prefix, when name and qty are written together on one line
 const QTY_PREFIX = /^(\d+)\s*[xX]\s*(.+)$/;
 
-// Tesseract commonly misreads printed digits as visually similar letters
+// OCR commonly misreads printed digits as visually similar letters
 // (0<->O/o, 1<->l/I, 5<->S, 8<->B, 2<->Z), which makes a genuine price like
 // "10.000" come back as "1O.OOO" and silently fail the digits-only PRICE_LINE
 // regex. Try the substitution only within runs that already look number-shaped,

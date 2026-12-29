@@ -1,6 +1,5 @@
 node_modules
 uploads
-*.traineddata
 .env
 .env.*
 .vercel

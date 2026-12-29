@@ -21,8 +21,13 @@ RUN npm ci --no-audit --no-fund
 FROM build AS production-deps
 # The Prisma CLI is also an optional peer of @prisma/client, which would keep it here
 # without --legacy-peer-deps.
-# onnxruntime-node bundles the binaries of every OS and CPU; keep only this one's.
+# Then the parts of packages that are never loaded: Prisma's engines for other databases
+# and hosts, sharp's WebAssembly fallback, source maps, and the ONNX Runtime binaries of
+# every other OS and CPU.
 RUN npm prune --omit=dev --legacy-peer-deps --no-audit --no-fund \
+  && find node_modules/@prisma/client/runtime -type f ! -name 'library.*' -delete \
+  && rm -rf node_modules/@img/sharp-wasm32 \
+  && find node_modules -name '*.map' -delete \
   && cd node_modules/onnxruntime-node/bin/napi-v* \
   && rm -rf darwin win32 \
   && find linux -mindepth 1 -maxdepth 1 ! -name "$(node -p process.arch)" -exec rm -rf {} +
