@@ -95,6 +95,15 @@ function fixDigitLookalikes(line) {
   });
 }
 
+// Receipts print names in every style ("ES TEH MANIS", "es teh manis"); show them all as
+// "Es Teh Manis". Letters after a digit or apostrophe stay small: "60g", "Nando's".
+export function withTitleCaseNames(items) {
+  return items.map((item) => ({
+    ...item,
+    name: item.name.toLowerCase().replace(/(?<![\p{L}\p{N}'’])\p{L}/gu, (letter) => letter.toUpperCase()),
+  }));
+}
+
 export function guessCategory(name) {
   const lower = name.toLowerCase();
   return DRINK_KEYWORDS.some((kw) => lower.includes(kw)) ? "drink" : "food";

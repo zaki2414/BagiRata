@@ -3,6 +3,7 @@ import { prisma } from "../lib/prisma.js";
 import { calculateSettlements } from "../lib/settlement.js";
 import { formatSettlementReport } from "../lib/report.js";
 import { isAiTextParsingConfigured, parseReceiptTextWithAI } from "../lib/aiTextParser.js";
+import { withTitleCaseNames } from "../lib/receiptParser.js";
 import { SCAN_QUOTA_MESSAGE, takeScans } from "../lib/scanQuota.js";
 
 export const receiptsRouter = Router();
@@ -26,6 +27,12 @@ receiptsRouter.post("/", async (req, res) => {
 
   if (!payerName) {
     return res.status(400).json({ error: "payerName is required" });
+  }
+
+  // The session can outlive its account, or come from a backend with another database. A
+  // 401 makes the frontend ask for a new login, which creates the account.
+  if (!(await prisma.user.findUnique({ where: { id: req.userId }, select: { id: true } }))) {
+    return res.status(401).json({ error: "Account not found, please sign in again" });
   }
 
   const receipt = await prisma.receipt.create({
@@ -134,7 +141,7 @@ receiptsRouter.post("/:id/parse-text", async (req, res) => {
 
   try {
     const { items, taxAmount } = await parseReceiptTextWithAI(text);
-    res.json({ extracted_items: items, extracted_tax_amount: taxAmount });
+    res.json({ extracted_items: withTitleCaseNames(items), extracted_tax_amount: taxAmount });
   } catch (err) {
     res.status(502).json({ error: `AI text parsing failed: ${err.message}` });
   }

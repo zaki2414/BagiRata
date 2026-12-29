@@ -3,7 +3,7 @@ import multer from "multer";
 import { prisma } from "../lib/prisma.js";
 import { detectReceiptText } from "../lib/paddleOcr.js";
 import { isAiTextParsingConfigured, parseReceiptPhotoWithAI } from "../lib/aiTextParser.js";
-import { parseReceiptText } from "../lib/receiptParser.js";
+import { parseReceiptText, withTitleCaseNames } from "../lib/receiptParser.js";
 import { SCAN_QUOTA_MESSAGE, takeScans } from "../lib/scanQuota.js";
 
 export const receiptImageRouter = Router({ mergeParams: true });
@@ -67,7 +67,7 @@ receiptImageRouter.post("/", handleUpload, async (req, res) => {
   let ocrError = null;
   try {
     const parsed = await extractItems(await detectReceiptText(files.map((file) => file.buffer)));
-    extractedItems = parsed.items;
+    extractedItems = withTitleCaseNames(parsed.items);
     extractedTaxAmount = parsed.taxAmount;
     if (extractedTaxAmount > 0) {
       await prisma.receipt.update({
