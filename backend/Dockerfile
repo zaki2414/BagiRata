@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 
-# One image for everything: docker compose on a laptop, and AWS Lambda.
+# The "runtime" stage is the app itself, used by docker compose. The last stage adds the
+# one file AWS Lambda needs on top.
 # Debian rather than Alpine because ONNX Runtime ships no musl build.
 FROM node:22-slim AS base
 WORKDIR /app
@@ -27,11 +28,7 @@ RUN npm prune --omit=dev --legacy-peer-deps --no-audit --no-fund \
   && find linux -mindepth 1 -maxdepth 1 ! -name "$(node -p process.arch)" -exec rm -rf {} +
 
 FROM base AS runtime
-# Lets the plain Express server run on Lambda unchanged, by turning each Lambda event
-# into a normal HTTP request. Lambda starts it by itself; anywhere else it's unused.
-# ASYNC_INIT keeps a slow start from failing: Lambda allows only 10 seconds for it.
-COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:1.1.0 /lambda-adapter /opt/extensions/lambda-adapter
-ENV NODE_ENV=production PORT=3001 AWS_LWA_READINESS_CHECK_PATH=/health AWS_LWA_ASYNC_INIT=true
+ENV NODE_ENV=production PORT=3001
 COPY --from=production-deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY models ./models
@@ -41,3 +38,11 @@ EXPOSE 3001
 HEALTHCHECK --interval=10s --timeout=3s --start-period=15s \
   CMD ["node", "-e", "fetch(`http://localhost:${process.env.PORT}/health`).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 CMD ["node", "src/index.js"]
+
+# Lets the plain Express server run on Lambda unchanged, by turning each Lambda event
+# into a normal HTTP request. Its own stage because AWS's registry limits anonymous
+# downloads, which made CI fail now and then for a file it doesn't use.
+FROM runtime AS lambda
+COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:1.1.0 /lambda-adapter /opt/extensions/lambda-adapter
+# ASYNC_INIT keeps a slow start from failing: Lambda allows only 10 seconds for it.
+ENV AWS_LWA_READINESS_CHECK_PATH=/health AWS_LWA_ASYNC_INIT=true

@@ -1,4 +1,4 @@
-# The backend on AWS Lambda, from the same Docker image used everywhere else.
+# The backend on AWS Lambda, from the same Dockerfile used everywhere else.
 # How to deploy it: docs/deploy-aws.md
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
@@ -39,6 +39,7 @@ Resources:
     Metadata:
       DockerContext: .
       Dockerfile: Dockerfile
+      DockerBuildTarget: lambda
       DockerTag: latest
     Properties:
       PackageType: Image

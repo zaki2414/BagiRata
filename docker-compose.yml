@@ -33,7 +33,9 @@ services:
 
   backend:
     profiles: [app]
-    build: backend
+    build:
+      context: backend
+      target: runtime
     env_file: backend/.env
     # These win over backend/.env, where the database is on localhost.
     environment:
