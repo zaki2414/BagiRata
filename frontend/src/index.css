@@ -1,6 +1,11 @@
 @import "tailwindcss";
+/* Served from our own site, so every device shows the same font. With system-ui alone
+   it was San Francisco on a Mac and something else on each phone. */
+@import "@fontsource-variable/inter/opsz.css";
 
 @theme {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+
   --color-cream: #eff5d2;
   --color-cream-dark: #e4edb8;
   --color-olive-light: #c6d870;
@@ -13,7 +18,6 @@
 
 body {
   margin: 0;
-  font-family: system-ui, "Segoe UI", Roboto, sans-serif;
   background: var(--color-cream);
 }
 
