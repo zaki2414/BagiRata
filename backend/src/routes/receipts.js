@@ -3,6 +3,7 @@ import { prisma } from "../lib/prisma.js";
 import { calculateSettlements } from "../lib/settlement.js";
 import { formatSettlementReport } from "../lib/report.js";
 import { isAiTextParsingConfigured, parseReceiptTextWithAI } from "../lib/aiTextParser.js";
+import { SCAN_QUOTA_MESSAGE, takeScans } from "../lib/scanQuota.js";
 
 export const receiptsRouter = Router();
 
@@ -125,6 +126,10 @@ receiptsRouter.post("/:id/parse-text", async (req, res) => {
 
   if (!isAiTextParsingConfigured()) {
     return res.status(503).json({ error: "AI text parsing is not configured (missing OPENROUTER_API_KEY)" });
+  }
+
+  if (!(await takeScans(req.userId, 1))) {
+    return res.status(429).json({ error: SCAN_QUOTA_MESSAGE });
   }
 
   try {

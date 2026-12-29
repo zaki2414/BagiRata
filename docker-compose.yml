@@ -1,3 +1,5 @@
+# docker compose up -d                       just the database, for npm run dev
+# docker compose --profile app up --build    the whole app in containers
 services:
   db:
     image: postgres:16-alpine
@@ -10,6 +12,47 @@ services:
       - "5432:5432"
     volumes:
       - splitbill_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U splitbill -d splitbill"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Applies pending database migrations, then exits.
+  migrate:
+    profiles: [app]
+    build:
+      context: backend
+      target: build
+    command: npx prisma migrate deploy
+    environment: &database
+      DATABASE_URL: postgresql://splitbill:splitbill@db:5432/splitbill
+    depends_on:
+      db:
+        condition: service_healthy
+
+  backend:
+    profiles: [app]
+    build: backend
+    env_file: backend/.env
+    # These win over backend/.env, where the database is on localhost.
+    environment:
+      <<: *database
+      PORT: 3001
+    ports:
+      - "3001:3001"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  frontend:
+    profiles: [app]
+    build: frontend
+    ports:
+      - "5173:8080" # the address registered with Google for signing in
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   splitbill_pgdata:

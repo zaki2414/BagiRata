@@ -19,8 +19,21 @@ model User {
 
   personLinks PersonToUser[]
   receipts    Receipt[]
+  scanUsage   ScanUsage[]
 
   @@map("users")
+}
+
+// How many receipt scans an account used per day, for the daily quota
+model ScanUsage {
+  userId String   @map("user_id") @db.Uuid
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day    DateTime @db.Date
+  count  Int      @default(0)
+
+  @@id([userId, day])
+  @@index([day])
+  @@map("scan_usage")
 }
 
 model Receipt {

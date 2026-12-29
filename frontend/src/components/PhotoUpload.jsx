@@ -249,7 +249,9 @@ export default function PhotoUpload({
 
       {mode === "photo" && uploadImage.isError && (
         <p className="text-sm font-bold text-coral">
-          Gagal mengunggah foto. Silakan coba lagi atau lewati langkah ini.
+          {uploadImage.error?.response?.status === 429
+            ? uploadImage.error.response.data.error
+            : "Gagal mengunggah foto. Silakan coba lagi atau lewati langkah ini."}
         </p>
       )}
       {mode === "text" && parseText.isError && (

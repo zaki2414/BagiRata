@@ -1,0 +1,163 @@
+# The backend on AWS Lambda, from the same Docker image used everywhere else.
+# How to deploy it: docs/deploy-aws.md
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: BagiRata API
+
+Parameters:
+  DatabaseUrl:
+    Type: String
+    NoEcho: true
+    Description: Neon connection string (the pooled one)
+  JwtSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    Description: Long random text that signs login sessions
+  GoogleClientId:
+    Type: String
+  OpenRouterApiKey:
+    Type: String
+    NoEcho: true
+  AlertEmail:
+    Type: String
+    Description: Where cost and traffic warnings go
+  MaxConcurrency:
+    Type: Number
+    Default: 0
+    Description: >-
+      Most requests handled at the same time, and so the ceiling on cost. 0 leaves it to
+      the account's own limit - required on new accounts, where that limit is only 10 and
+      AWS allows no lower setting per function.
+
+Conditions:
+  HasMaxConcurrency: !Not [!Equals [!Ref MaxConcurrency, 0]]
+
+Resources:
+  Api:
+    Type: AWS::Serverless::Function
+    Metadata:
+      DockerContext: .
+      Dockerfile: Dockerfile
+      DockerTag: latest
+    Properties:
+      PackageType: Image
+      Architectures: [arm64] # about 20% cheaper than x86, and builds natively on Apple chips
+      # Lambda hands out CPU by memory: 1769 MB is one full core, which is all the OCR uses.
+      MemorySize: 2048
+      Timeout: 90
+      ReservedConcurrentExecutions: !If [HasMaxConcurrency, !Ref MaxConcurrency, !Ref AWS::NoValue]
+      FunctionUrlConfig:
+        AuthType: NONE # public, like any API: the app does its own login check
+      Environment:
+        Variables:
+          DATABASE_URL: !Ref DatabaseUrl
+          JWT_SECRET: !Ref JwtSecret
+          GOOGLE_CLIENT_ID: !Ref GoogleClientId
+          OPENROUTER_API_KEY: !Ref OpenRouterApiKey
+      LoggingConfig:
+        LogGroup: !Ref ApiLogs
+
+  ApiLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 14 # the default is to keep, and bill, logs forever
+
+  Alerts:
+    Type: AWS::SNS::Topic
+    Properties:
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlertEmail
+
+  # Emergency brake. Normal use is a few dozen requests in 5 minutes; at 1000 something is
+  # wrong, so the API is switched off rather than left running up a bill. Switching it back
+  # on is a manual step, see docs/deploy-aws.md.
+  TrafficSpike:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: BagiRata API got an abnormal number of requests and was switched off
+      Namespace: AWS/Lambda
+      MetricName: Invocations
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref Api
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1000
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !GetAtt SwitchOff.Arn
+        - !Ref Alerts
+
+  SwitchOff:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      Handler: index.handler
+      Timeout: 15
+      InlineCode: |
+        const { LambdaClient, PutFunctionConcurrencyCommand } = require("@aws-sdk/client-lambda");
+
+        // With zero reserved concurrency Lambda refuses every request before our code runs.
+        exports.handler = () =>
+          new LambdaClient().send(
+            new PutFunctionConcurrencyCommand({
+              FunctionName: process.env.API_FUNCTION,
+              ReservedConcurrentExecutions: 0,
+            })
+          );
+      Environment:
+        Variables:
+          API_FUNCTION: !Ref Api
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: lambda:PutFunctionConcurrency
+              Resource: !GetAtt Api.Arn
+
+  AlarmCanSwitchOff:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref SwitchOff
+      Principal: lambda.alarms.cloudwatch.amazonaws.com
+      SourceArn: !GetAtt TrafficSpike.Arn
+      SourceAccount: !Ref AWS::AccountId
+
+  # Only warns, it stops nothing - and AWS updates cost figures a few times a day at most.
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: 1
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 50
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+
+Outputs:
+  ApiUrl:
+    Description: Address of the API
+    Value: !GetAtt ApiUrl.FunctionUrl
+  ApiFunction:
+    Description: Function name, needed to switch the API back on
+    Value: !Ref Api

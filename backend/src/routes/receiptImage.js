@@ -4,6 +4,7 @@ import { prisma } from "../lib/prisma.js";
 import { detectReceiptText } from "../lib/paddleOcr.js";
 import { isAiTextParsingConfigured, parseReceiptPhotoWithAI } from "../lib/aiTextParser.js";
 import { parseReceiptText } from "../lib/receiptParser.js";
+import { SCAN_QUOTA_MESSAGE, takeScans } from "../lib/scanQuota.js";
 
 export const receiptImageRouter = Router({ mergeParams: true });
 
@@ -27,10 +28,10 @@ const handleUpload = (req, res, next) => {
 // The AI reads messy OCR text far better than the regex parser, but it's a free external
 // service that can be throttled or down - so the regex parser stays as the fallback and
 // a photo upload never fails because of the AI.
-async function extractItems(text, nameText) {
+async function extractItems({ text, readNameText }) {
   if (text && isAiTextParsingConfigured()) {
     try {
-      const parsed = await parseReceiptPhotoWithAI({ text, nameText });
+      const parsed = await parseReceiptPhotoWithAI({ text, readNameText });
       if (parsed.items.length > 0) return parsed;
     } catch (err) {
       console.warn(`AI receipt parsing failed, using the regex parser: ${err.message}`);
@@ -55,18 +56,17 @@ receiptImageRouter.post("/", handleUpload, async (req, res) => {
     return res.status(404).json({ error: "Receipt not found" });
   }
 
-  // Text from every photo is concatenated before parsing, so a receipt split across
-  // multiple shots still produces one merged item list.
+  if (!(await takeScans(req.userId, files.length))) {
+    return res.status(429).json({ error: SCAN_QUOTA_MESSAGE });
+  }
+
   // Falls back to manual entry (empty extracted_items) if it errors, per spec:
   // "Fallback: Manual entry if OCR fails".
   let extractedItems = [];
   let extractedTaxAmount = 0;
   let ocrError = null;
   try {
-    const readings = [];
-    for (const file of files) readings.push(await detectReceiptText(file.buffer));
-    const joinReadings = (key) => readings.map((r) => r[key]).filter(Boolean).join("\n");
-    const parsed = await extractItems(joinReadings("text"), joinReadings("nameText"));
+    const parsed = await extractItems(await detectReceiptText(files.map((file) => file.buffer)));
     extractedItems = parsed.items;
     extractedTaxAmount = parsed.taxAmount;
     if (extractedTaxAmount > 0) {

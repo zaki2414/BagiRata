@@ -9,3 +9,5 @@ build/
 backend/uploads/*
 !backend/uploads/.gitkeep
 backend/*.traineddata
+.aws-sam/
+samconfig.toml

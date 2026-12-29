@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { guessCategory } from "./receiptParser.js";
 
 // Turns raw receipt text (OCR output from a photo, a WhatsApp order recap, a digital
@@ -7,6 +8,7 @@ import { guessCategory } from "./receiptParser.js";
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const REQUEST_TIMEOUT_MS = 30_000;
 const NAME_TIMEOUT_MS = 15_000; // cosmetic step, not worth a long wait
+const REQUEST_HEAD_START_MS = 300;
 // Tried in order by OpenRouter itself, within a single request. A chain rather than one
 // model because free models are both pulled without notice (404) and throttled upstream
 // (429) - both were hit while building this. What's currently live:
@@ -137,11 +139,22 @@ export function countMergedLines(text) {
 // fewer such lines goes first (text on a tie, it's better at prices); the other is only
 // tried if those items don't add up to the printed total. Items the user has to correct
 // by hand are still better than none, so if neither adds up the first one stands.
-export async function parseReceiptPhotoWithAI({ text, nameText }) {
+//
+// If text has no such lines at all, nameText can't have fewer: text is certain to go
+// first, so the AI starts on it while nameText is still being read. Those are the two
+// slowest steps of a scan, and this way they overlap.
+export async function parseReceiptPhotoWithAI({ text, readNameText }) {
+  const earlyResult = countMergedLines(text) === 0 ? extract(text) : null;
+  earlyResult?.catch(() => {}); // it can fail before it's awaited below, which does handle it
+  // OCR blocks this thread for long stretches. Without a head start the request was still
+  // unsent when the reading was nearly done, and most of the overlap was lost (measured).
+  if (earlyResult) await sleep(REQUEST_HEAD_START_MS);
+
+  const nameText = await readNameText();
   const preferNameText = nameText && countMergedLines(nameText) < countMergedLines(text);
   const [first, other] = preferNameText ? [nameText, text] : [text, nameText];
 
-  let result = await extract(first);
+  let result = await (earlyResult ?? extract(first));
   if (!result.addsUp && other) {
     const second = await extract(other).catch(() => null);
     if (second?.addsUp || result.items.length === 0) result = second ?? result;

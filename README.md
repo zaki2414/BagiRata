@@ -66,6 +66,8 @@ Kalau jumlah semua item tidak cocok dengan total di struk (selisih Rp1.000 atau 
 | Backend | Node.js, Express, Prisma, PostgreSQL |
 | Pembacaan struk | PaddleOCR (`ppu-paddle-ocr`), sharp, OpenRouter |
 | Login | Google OAuth dan JWT |
+| Deploy | Vercel dan Neon. Docker, plus template [AWS Lambda](docs/deploy-aws.md) untuk backend |
+| CI | GitHub Actions: lint, build, dan smoke test dari image Docker |
 
 ## Menjalankan di komputer sendiri
 
@@ -118,7 +120,19 @@ npm install
 npm run dev
 ```
 
-Buka http://localhost:5173. Scan pertama lebih lama karena model OCR (sekitar 36 MB) diunduh dulu, sekali saja.
+Buka http://localhost:5173.
+
+### Atau semuanya lewat Docker
+
+Setelah kedua file `.env` di atas dibuat, satu perintah ini menjalankan database, migrasi, backend, dan frontend sekaligus. Node.js tidak perlu dipasang. Matikan dulu `npm run dev` kalau sedang berjalan, karena port-nya sama.
+
+```bash
+docker compose --profile app up --build
+```
+
+## Pembatasan pemakaian
+
+Supaya server dan kuota AI tidak habis oleh satu orang, API membatasi 600 permintaan per 5 menit untuk tiap alamat IP, dan 30 foto struk per hari untuk tiap akun. Lapisan lengkapnya ada di [panduan AWS](docs/deploy-aws.md#perlindungan-dari-banjir-permintaan-dan-tagihan).
 
 ## Struktur kode
 
@@ -131,5 +145,6 @@ frontend/
   src/pages/        landing, login, tiap langkah pembagian, riwayat
   src/components/   upload dan crop foto, bagian-bagian landing page
   src/store/        state login dan pembagian yang sedang dibuat
-docs/screenshots/   gambar di README ini (datanya fiktif)
+docs/               panduan AWS, dan gambar di README ini (datanya fiktif)
+scripts/            smoke test, dipakai juga oleh CI
 ```
