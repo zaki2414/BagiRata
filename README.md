@@ -66,8 +66,8 @@ Kalau jumlah semua item tidak cocok dengan total di struk (selisih Rp1.000 atau 
 | Backend | Node.js, Express, Prisma, PostgreSQL |
 | Pembacaan struk | PaddleOCR (`ppu-paddle-ocr`), sharp, OpenRouter |
 | Login | Google OAuth dan JWT |
-| Deploy | Vercel dan Neon. Docker, plus template [AWS Lambda](docs/deploy-aws.md) untuk backend |
-| CI | GitHub Actions: lint, build, dan smoke test dari image Docker |
+| Deploy | Vercel dan Neon. Docker, plus Terraform untuk [backend di AWS Lambda](docs/deploy-aws.md) |
+| CI | GitHub Actions: lint, build, smoke test dari image Docker, dan validasi Terraform |
 
 ## Menjalankan di komputer sendiri
 
@@ -145,6 +145,7 @@ frontend/
   src/pages/        landing, login, tiap langkah pembagian, riwayat
   src/components/   upload dan crop foto, bagian-bagian landing page
   src/store/        state login dan pembagian yang sedang dibuat
+terraform/          backend di AWS: Lambda, image, dan pengaman biaya
 docs/               panduan AWS, dan gambar di README ini (datanya fiktif)
 scripts/            smoke test, dipakai juga oleh CI
 ```

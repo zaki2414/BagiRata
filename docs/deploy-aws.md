@@ -2,7 +2,7 @@
 
 Versi live BagiRata berjalan di Vercel. Dokumen ini untuk menjalankan backend yang sama di AWS Lambda, memakai image Docker dari `backend/Dockerfile`. Frontend tetap di Vercel dan database tetap di Neon.
 
-Semua sumber daya AWS ditulis di [`backend/template.yaml`](../backend/template.yaml), jadi bisa dibuat dan dihapus dengan satu perintah.
+Semua sumber daya AWS ditulis dengan Terraform di folder [`terraform/`](../terraform), jadi bisa dibuat, diubah, dan dihapus dengan satu perintah.
 
 ## Perlindungan dari banjir permintaan dan tagihan
 
@@ -19,8 +19,13 @@ Batas per IP dan kuota juga berlaku di Vercel karena kodenya sama. Serangan besa
 
 ## Yang perlu disiapkan
 
-1. Akun AWS dengan paket Free. Aktifkan MFA untuk akun utamanya.
-2. Docker yang sedang berjalan, lalu AWS CLI dan SAM CLI: `brew install awscli aws-sam-cli`
+1. Akun AWS, dibuat lewat [pendaftaran "advanced"](https://signin.aws.amazon.com/signup?request_type=register). Pendaftaran versi baru menempatkan akun Indonesia di Sydney dan tidak bisa memakai region Singapura, tempat database Neon berada. Aktifkan MFA untuk akun utamanya.
+2. Docker yang sedang berjalan, lalu AWS CLI dan Terraform:
+
+   ```bash
+   brew install awscli hashicorp/tap/terraform
+   ```
+
 3. Migrasi database yang sudah diterapkan ke Neon:
 
    ```bash
@@ -30,51 +35,68 @@ Batas per IP dan kuota juga berlaku di Vercel karena kodenya sama. Serangan besa
 
 ## Deploy
 
-```bash
-aws login
-eval "$(aws configure export-credentials --format env)"
+Isi pengaturannya sekali saja:
 
-cd backend
-sam build
-sam deploy --guided --stack-name bagirata --region ap-southeast-1
+```bash
+cd terraform
+cp terraform.tfvars.example terraform.tfvars
 ```
 
-Perintah terakhir menanyakan beberapa hal:
+Buka `terraform.tfvars` dan isi semua nilainya. `database_url` memakai connection string Neon yang **pooled**. Yang lain sama seperti di `backend/.env`, dengan `jwt_secret` minimal 32 karakter.
 
-| Pertanyaan | Jawaban |
-|---|---|
-| `DatabaseUrl` | Connection string Neon yang **pooled** |
-| `JwtSecret`, `GoogleClientId`, `OpenRouterApiKey` | Sama seperti di Vercel |
-| `AlertEmail` | Email untuk peringatan |
-| `MaxConcurrency` | `0` |
-| `Api Function Url has no authentication. Is this okay?` | `y`, karena login diperiksa oleh aplikasinya |
-| `Create managed ECR repositories for all functions?` | `y` |
-| Lainnya | Tekan Enter |
+Lalu, masih dari folder `terraform`:
+
+```bash
+aws login --region ap-southeast-1
+terraform init
+terraform apply
+```
+
+`terraform apply` menampilkan dulu semua yang akan dibuat, dan baru berjalan setelah dijawab `yes`. Image Docker dibangun dan dikirim ke AWS di langkah yang sama.
 
 Setelah selesai, buka email dari AWS dan klik **Confirm subscription**. Tanpa itu, peringatan lalu lintas tidak terkirim.
 
-Alamat API tertulis di bagian Outputs sebagai `ApiUrl`. Cek hasilnya dari folder utama repo:
+### File yang tidak boleh masuk Git
+
+`terraform.tfvars` dan `terraform.tfstate` berisi password database dan kunci lain dalam teks biasa. Keduanya sudah ada di `.gitignore`.
+
+`terraform.tfstate` adalah catatan Terraform tentang apa saja yang sudah dibuat. Jangan dihapus selama backend-nya masih ada di AWS, karena tanpa file itu Terraform tidak bisa mengubah atau menghapusnya lagi.
+
+## Setelah deploy
+
+Alamat API tertulis sebagai `api_url`, dan bisa dilihat lagi dengan `terraform output`. Cek hasilnya dari folder utama repo:
 
 ```bash
-./scripts/smoke-test.sh https://alamat-dari-outputs.on.aws https://bagirata-omega.vercel.app
+./scripts/smoke-test.sh https://alamat-dari-api_url.on.aws https://bagirata-omega.vercel.app
 ```
+
+Untuk mencobanya tanpa menyentuh situs live, jalankan frontend di laptop dengan backend AWS, lalu login dan scan satu struk:
+
+```bash
+cd frontend
+VITE_API_URL="https://alamat-dari-api_url.on.aws" npm run dev
+```
+
+Setelah mengubah kode backend atau file di `terraform/`, jalankan `terraform apply` lagi. Image hanya dibangun ulang kalau kode backend berubah.
 
 Untuk memakai backend ini di situs live, ganti `VITE_API_URL` di project frontend Vercel dengan alamat tadi, lalu deploy ulang. Untuk kembali, isi lagi dengan alamat backend Vercel.
 
-## Kalau API dimatikan oleh rem darurat
+## Mematikan dan menyalakan API
 
-Lihat dulu penyebabnya di CloudWatch Logs. Untuk menyalakannya lagi:
+Kalau API dimatikan oleh rem darurat, lihat dulu penyebabnya di CloudWatch Logs. Setelah itu `terraform apply` menyalakannya lagi. Kalau Terraform menjawab "No changes" padahal API masih mati, pakai perintah ini:
 
 ```bash
-aws lambda delete-function-concurrency --region ap-southeast-1 --function-name "nama dari ApiFunction di Outputs"
+aws lambda delete-function-concurrency --region ap-southeast-1 --function-name bagirata-api
 ```
 
-Untuk mematikannya sendiri kapan saja, pakai `aws lambda put-function-concurrency` dengan `--reserved-concurrent-executions 0`.
+Untuk mematikannya sendiri, tambahkan `max_concurrency = 0` di `terraform.tfvars`, lalu `terraform apply`. Hapus baris itu dan apply lagi untuk menyalakannya.
 
-Kalau suatu saat AWS menaikkan batas akunmu dari 10, deploy ulang dengan `MaxConcurrency` diisi `10` supaya batas biayanya tetap ada.
+Kalau suatu saat AWS menaikkan batas akunmu dari 10, isi `max_concurrency = 10` supaya batas biayanya tetap ada.
 
 ## Biaya
 
-Paket Free berakhir setelah 6 bulan atau saat kreditnya habis. Setelah itu akun ditutup, kecuali dipindah ke paket berbayar. Di paket berbayar, Lambda tetap gratis sampai 1 juta permintaan dan 400.000 GB-detik per bulan. Image Docker sekitar 217 MB, dengan biaya simpan $0,10 per GB per bulan, jadi sekitar $0,02 untuk tiap versi yang disimpan.
+Jangan mengaktifkan AWS Organizations selama memakai paket Free, karena akunnya otomatis pindah ke paket berbayar.
 
-Untuk menghapus semuanya: `sam delete --stack-name bagirata --region ap-southeast-1`
+Paket Free berakhir setelah 6 bulan atau saat kreditnya habis. Setelah itu akun ditutup, kecuali dipindah ke paket berbayar. Di paket berbayar, Lambda tetap gratis sampai 1 juta permintaan dan 400.000 GB-detik per bulan. Image Docker sekitar 166 MB, dengan biaya simpan $0,10 per GB per bulan, jadi sekitar $0,02 untuk tiap versi. Yang disimpan hanya 3 versi terakhir.
+
+Untuk menghapus semuanya, jalankan `terraform destroy` dari folder `terraform`. Vercel dan Neon tidak tersentuh.

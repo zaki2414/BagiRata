@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars and fill in. That file holds secrets and is never committed.
+database_url       = "Neon connection string (the pooled one)"
+jwt_secret         = "same as JWT_SECRET in backend/.env"
+google_client_id   = "same as GOOGLE_CLIENT_ID in backend/.env"
+openrouter_api_key = "same as OPENROUTER_API_KEY in backend/.env"
+alert_email        = "where warnings should go"

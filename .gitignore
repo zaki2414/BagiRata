@@ -8,6 +8,10 @@ build/
 .env.example
 backend/uploads/*
 !backend/uploads/.gitkeep
-backend/*.traineddata
-.aws-sam/
-samconfig.toml
+# Terraform: the state and tfvars contain the secrets in plain text
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+crash*.log
