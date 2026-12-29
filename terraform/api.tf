@@ -44,12 +44,13 @@ resource "terraform_data" "image" {
       REGISTRY = split("/", self.triggers_replace)[0]
       REGION   = var.region
     }
-    # Lambda rejects images that carry Docker's provenance metadata.
+    # Lambda rejects images that carry Docker's provenance metadata. The push is tried three
+    # times: it's a large upload, and a new try continues with the layers still missing.
     command = <<-EOT
       set -euo pipefail
       aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$REGISTRY"
       docker build --platform linux/arm64 --provenance=false --target lambda --tag "$IMAGE" .
-      docker push "$IMAGE"
+      docker push "$IMAGE" || docker push "$IMAGE" || docker push "$IMAGE"
     EOT
   }
 }
