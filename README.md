@@ -66,7 +66,7 @@ Kalau jumlah semua item tidak cocok dengan total di struk (selisih Rp1.000 atau 
 | Backend | Node.js, Express, Prisma, PostgreSQL |
 | Pembacaan struk | PaddleOCR (`ppu-paddle-ocr`), sharp, OpenRouter |
 | Login | Google OAuth dan JWT |
-| Deploy | Vercel dan Neon. Docker, plus Terraform untuk [backend di AWS Lambda](docs/deploy-aws.md) |
+| Deploy | Frontend di Vercel, [backend di AWS Lambda](docs/deploy-aws.md) dengan Docker dan Terraform, database di Neon |
 | CI | GitHub Actions: lint, build, smoke test dari image Docker, dan validasi Terraform |
 
 ## Menjalankan di komputer sendiri
